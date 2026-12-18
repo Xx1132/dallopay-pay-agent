@@ -34,15 +34,20 @@ from uagents_core.contrib.protocols.chat import (
     TextContent,
     chat_protocol_spec,
 )
-from uagents_core.contrib.protocols.payment import (
-    CancelPayment,
-    CommitPayment,
-    CompletePayment,
-    Funds,
-    RejectPayment,
-    RequestPayment,
-    payment_protocol_spec,
-)
+try:  # the payment protocol module ships with recent uagents-core; chat still works without it
+    from uagents_core.contrib.protocols.payment import (
+        CancelPayment,
+        CommitPayment,
+        CompletePayment,
+        Funds,
+        RejectPayment,
+        RequestPayment,
+        payment_protocol_spec,
+    )
+
+    PAYMENTS = True
+except ImportError:  # pragma: no cover - depends on the hosting runtime
+    PAYMENTS = False
 
 AGENT_NAME = "DalloPay Pay Agent"
 DESK_URL = os.getenv("PAYDESK_URL", "https://dallopay-pay-agent.nanna5934.workers.dev").rstrip("/")
@@ -261,7 +266,7 @@ async def handle_text(ctx: Context, sender: str, text: str) -> tuple[str, dict |
         return f"{err} (`{err.code}`)", None
 
 
-def payment_request_for(inv: dict) -> RequestPayment:
+def payment_request_for(inv: dict):
     return RequestPayment(
         accepted_funds=[Funds(amount=inv["amount"], currency="USDC", payment_method=PAYMENT_METHOD)],
         recipient=inv["payTo"],
@@ -275,7 +280,7 @@ def payment_request_for(inv: dict) -> RequestPayment:
 # ---------------------------------------------------------------- protocols
 
 chat_proto = Protocol(spec=chat_protocol_spec)
-payment_proto = Protocol(spec=payment_protocol_spec, role="seller")
+payment_proto = Protocol(spec=payment_protocol_spec, role="seller") if PAYMENTS else None
 
 
 def _text(text: str, end: bool = False) -> ChatMessage:
@@ -299,7 +304,7 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
     except asyncio.TimeoutError:
         reply, bill = "The payment desk took too long. Nothing was created twice; ask me to check again in a moment.", None
     await ctx.send(sender, _text(reply))
-    if bill:
+    if bill and PAYMENTS:
         await ctx.send(sender, payment_request_for(bill))
 
 
@@ -308,30 +313,32 @@ async def on_ack(ctx: Context, sender: str, msg: ChatAcknowledgement):
     ctx.logger.debug(f"ack from {sender} for {msg.acknowledged_msg_id}")
 
 
-@payment_proto.on_message(CommitPayment)
-async def on_commit(ctx: Context, sender: str, msg: CommitPayment):
-    """A buyer says it paid. Trust nothing: verify the transaction against the invoice on-chain."""
-    invoice_id = msg.reference or ""
-    if not INVOICE_RE.fullmatch(invoice_id) or not TX_RE.fullmatch(msg.transaction_id or ""):
-        await ctx.send(sender, CancelPayment(transaction_id=msg.transaction_id, reason="reference must be an inv_ id and transaction_id a 0x tx hash"))
-        return
-    try:
-        result = await desk("POST", f"/api/invoices/{invoice_id}/verify", {"txHash": msg.transaction_id})
-    except DeskError as err:
-        await ctx.send(sender, CancelPayment(transaction_id=msg.transaction_id, reason=f"{err.code}: {err}"))
-        return
-    if result.get("verified"):
-        ctx.logger.info(f"invoice {invoice_id} paid by {msg.transaction_id}")
-        await ctx.send(sender, CompletePayment(transaction_id=msg.transaction_id))
-        await ctx.send(sender, _text("Payment verified on-chain ✅\n\n" + describe_invoice(result["invoice"])))
-    else:
-        reason = result.get("reason", "NOT_VERIFIED")
-        await ctx.send(sender, CancelPayment(transaction_id=msg.transaction_id, reason=f"{reason}: {REASONS.get(reason, '')}".strip()))
+if PAYMENTS:
+
+    @payment_proto.on_message(CommitPayment)
+    async def on_commit(ctx: Context, sender: str, msg: CommitPayment):
+        """A buyer says it paid. Trust nothing: verify the transaction against the invoice on-chain."""
+        invoice_id = msg.reference or ""
+        if not INVOICE_RE.fullmatch(invoice_id) or not TX_RE.fullmatch(msg.transaction_id or ""):
+            await ctx.send(sender, CancelPayment(transaction_id=msg.transaction_id, reason="reference must be an inv_ id and transaction_id a 0x tx hash"))
+            return
+        try:
+            result = await desk("POST", f"/api/invoices/{invoice_id}/verify", {"txHash": msg.transaction_id})
+        except DeskError as err:
+            await ctx.send(sender, CancelPayment(transaction_id=msg.transaction_id, reason=f"{err.code}: {err}"))
+            return
+        if result.get("verified"):
+            ctx.logger.info(f"invoice {invoice_id} paid by {msg.transaction_id}")
+            await ctx.send(sender, CompletePayment(transaction_id=msg.transaction_id))
+            await ctx.send(sender, _text("Payment verified on-chain ✅\n\n" + describe_invoice(result["invoice"])))
+        else:
+            reason = result.get("reason", "NOT_VERIFIED")
+            await ctx.send(sender, CancelPayment(transaction_id=msg.transaction_id, reason=f"{reason}: {REASONS.get(reason, '')}".strip()))
 
 
-@payment_proto.on_message(RejectPayment)
-async def on_reject(ctx: Context, sender: str, msg: RejectPayment):
-    ctx.logger.info(f"payment request rejected by {sender}: {msg.reason}")
+    @payment_proto.on_message(RejectPayment)
+    async def on_reject(ctx: Context, sender: str, msg: RejectPayment):
+        ctx.logger.info(f"payment request rejected by {sender}: {msg.reason}")
 
 
 # ---------------------------------------------------------------- entry points
@@ -344,7 +351,8 @@ except NameError:
 
 if _HOSTED:
     agent.include(chat_proto, publish_manifest=True)  # type: ignore[name-defined]
-    agent.include(payment_proto, publish_manifest=True)  # type: ignore[name-defined]
+    if PAYMENTS:
+        agent.include(payment_proto, publish_manifest=True)  # type: ignore[name-defined]
 
 
 def load_dotenv(path: str) -> None:
@@ -379,7 +387,8 @@ def build_agent():
         readme_path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "AGENT_README.md"),
     )
     local.include(chat_proto, publish_manifest=True)
-    local.include(payment_proto, publish_manifest=True)
+    if PAYMENTS:
+        local.include(payment_proto, publish_manifest=True)
     return local
 
 
