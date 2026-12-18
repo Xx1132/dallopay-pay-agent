@@ -1,0 +1,10 @@
+.venv/
+.secrets/
+__pycache__/
+*.pyc
+.env
+node_modules/
+worker/.wrangler/
+worker/wrangler.deploy.jsonc
+agent/*_data.json
+agent/agent_data/
