@@ -21,6 +21,7 @@ dl{display:grid;grid-template-columns:minmax(110px,160px) 1fr;gap:8px 16px;margi
 label{display:block;color:var(--soft);font-size:14px;margin:12px 0 4px}input{width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#081530;color:var(--ink);padding:0 12px;font:15px system-ui}
 .note{color:var(--soft);font-size:14px}.status{min-height:24px;margin-top:12px}
 ol.steps{padding-left:20px}ol.steps li{margin:6px 0}
+.btn.small{min-height:40px;padding:0 14px;font-size:14px}.created .note{margin:8px 0 0}.next{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}.next p{margin:4px 0 0}
 `;
 
 const shell = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><meta name="description" content="Hire the DalloPay Pay Agent on ASI:One to create and verify USDC payment links and x402 invoices on Base Sepolia."><style>${style}</style></head><body><main>${body}</main></body></html>`;
@@ -77,11 +78,55 @@ document.getElementById('try').addEventListener('submit', async (event) => {
     const data = await response.json();
     if (!response.ok) { out.textContent = data.error?.message || 'Could not create the invoice.'; return; }
     out.textContent = '';
-    const link = document.createElement('a');
-    link.href = data.invoice.links.checkout; link.textContent = 'Open checkout for ' + data.invoice.amount + ' USDC (' + data.invoice.id + ')';
-    out.append(link);
+    showCreated(out, data.invoice);
   } catch { out.textContent = 'The desk did not answer. Try again.'; }
 });
+const LABEL = { open: 'Created', paid: 'Paid', expired: 'Expired' };
+const TONE = { open: 'open', paid: 'paid', expired: 'expired' };
+const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text != null) node.textContent = text; return node; };
+function showCreated(out, invoice) {
+  const box = el('div', 'created');
+  const link = el('a', null, 'Open checkout for ' + invoice.amount + ' USDC (' + invoice.id + ')');
+  link.href = invoice.links.checkout;
+  const row = el('div', 'row');
+  row.style.marginTop = '12px';
+  const chip = el('span', 'chip');
+  const refresh = el('button', 'btn quiet small', 'Refresh status');
+  refresh.type = 'button';
+  const checked = el('span', 'note');
+  row.append(chip, refresh, checked);
+  const hint = el('p', 'note', 'Waiting for payer settlement. Click Refresh status after payment.');
+  const next = el('div', 'next');
+  next.append(el('b', null, 'Next step'),
+    el('p', 'note', 'Share the payment link with the payer (client or agent). They open it to inspect the x402 terms and settle USDC on Base Sepolia.'),
+    el('p', 'note', 'Testnet mode: no real funds are charged.'));
+  box.append(link, row, hint, next);
+  out.append(box);
+  let at = Date.now();
+  const ago = () => {
+    const s = Math.round((Date.now() - at) / 1000);
+    checked.textContent = s < 10 ? 'Checked just now' : s < 60 ? 'Checked ' + s + 's ago' : 'Checked ' + Math.floor(s / 60) + ' min ago';
+  };
+  const draw = (view) => {
+    chip.textContent = LABEL[view.status] || view.status;
+    chip.className = 'chip ' + (TONE[view.status] || '');
+    hint.hidden = view.status !== 'open';
+  };
+  draw(invoice); ago();
+  setInterval(ago, 5000);
+  refresh.addEventListener('click', async () => {
+    refresh.disabled = true;
+    checked.textContent = 'Checking…';
+    try {
+      const response = await fetch('/api/invoices/' + encodeURIComponent(invoice.id), { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok || !data.invoice) throw new Error('bad answer');
+      draw(data.invoice);
+      at = Date.now(); ago();
+    } catch { checked.textContent = 'Could not check. Try again.'; }
+    finally { refresh.disabled = false; }
+  });
+}
 </script>`);
 }
 

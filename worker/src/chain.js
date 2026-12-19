@@ -2,7 +2,7 @@
 import { NETWORK, TRANSFER_TOPIC, padTopic, scanWindows, matchTransfer } from './invoice.js';
 
 const LOG_NODES = ['https://base-sepolia-rpc.publicnode.com'];
-const READ_NODES = ['https://sepolia.base.org', 'https://base-sepolia-rpc.publicnode.com'];
+const READ_NODES = ['https://sepolia.base.org', 'https://base-sepolia-rpc.publicnode.com', 'https://base-sepolia.drpc.org'];
 export const CONFIRMATIONS = 3; // ~6 s on Base Sepolia; a demo threshold, not L1 finality
 
 async function rpc(nodes, method, params) {
@@ -17,6 +17,7 @@ async function rpc(nodes, method, params) {
       });
       const body = await response.json();
       if (body.error) throw new Error(`${method}: ${body.error.message}`);
+      if (!body || !('result' in body)) throw new Error(`${method}: no result from ${new URL(url).host}`);
       return body.result;
     } catch (error) {
       lastError = error;
