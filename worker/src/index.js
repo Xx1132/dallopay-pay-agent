@@ -7,6 +7,7 @@ import {
 } from './invoice.js';
 import { headBlock, verifyTransaction, scanForPayment } from './chain.js';
 import { landingPage, checkoutPage, notFoundPage } from './pages.js';
+import { frameAncestors } from './headers.js';
 
 const FACILITATOR = 'https://x402.org/facilitator';
 const KEEP = 30 * 24 * 3600;
@@ -24,12 +25,12 @@ const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(b
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors, ...headers }
 });
-const html = (body, status = 200) => new Response(body, {
+const html = (body, status = 200, { framable = false } = {}) => new Response(body, {
   status,
   headers: {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
-    'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; ${frameAncestors(framable)}`,
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer'
   }
@@ -196,7 +197,7 @@ async function handle(request, env) {
 
   if (path === '/' && request.method === 'GET') {
     const stats = (await env.INVOICES.get('stats', 'json')) ?? null;
-    return html(landingPage({ origin, env, stats, network: NETWORK }));
+    return html(landingPage({ origin, env, stats, network: NETWORK }), 200, { framable: true });
   }
   if (path === '/health') {
     let head = null;
@@ -224,7 +225,7 @@ async function handle(request, env) {
     const invoice = await readInvoice(env, match[1]);
     if (!invoice) return html(notFoundPage(), 404);
     const view = publicView(await refresh(env, invoice), origin, Date.now());
-    return html(checkoutPage({ view, network: NETWORK, calldata: transferCalldata(invoice.payTo, invoice.amountUnits) }));
+    return html(checkoutPage({ view, network: NETWORK, calldata: transferCalldata(invoice.payTo, invoice.amountUnits) }), 200, { framable: true });
   }
   if (path.startsWith('/api/') || path.startsWith('/x402')) throw new InvoiceError('NOT_FOUND', 'Unknown endpoint.', 404);
   return html(notFoundPage(), 404);

@@ -12,10 +12,10 @@
     // Demo merchant payee used when an invoice names no payTo (testnet address, key held offline by the owner)
     "DEFAULT_PAYEE": "0x11351ecc4BA00d7CdFa544B80Cce769F32858c74",
     "PUBLIC_ORIGIN": "",
-    // Filled after Agentverse registration
-    "AGENT_ADDRESS": "",
+    // Agentverse registration (2026-12-19). The profile URL is still to be filled by the owner.
+    "AGENT_ADDRESS": "agent1qt3h6damnrrrxy7enp80wrhjn039c6kdlxcxs27qd22k754zpu73j0pd3j5",
     "AGENTVERSE_URL": "",
-    "ASI_ONE_URL": ""
+    "ASI_ONE_URL": "https://asi1.ai/ai/agent1qt3h6damnrrrxy7enp80wrhjn039c6kdlxcxs27qd22k754zpu73j0pd3j5"
   },
   "observability": { "enabled": true }
 }

@@ -5,7 +5,7 @@
 | Live URL | https://dallopay-pay-agent.nanna5934.workers.dev |
 | Public repo | https://github.com/Xx1132/dallopay-pay-agent |
 | Agentverse profile | _pending: needs the owner's Agentverse login (see below)_ |
-| ASI:One direct link | _pending: `https://asi1.ai/ai/<handle>` after the handle is claimed_ |
+| ASI:One direct link | https://asi1.ai/ai/agent1qt3h6damnrrrxy7enp80wrhjn039c6kdlxcxs27qd22k754zpu73j0pd3j5 |
 | Example prompt | `Create a payment link for 5 USDC for logo design` |
 
 ## Owner steps left (an account login is required, so these were not done by the coding session)

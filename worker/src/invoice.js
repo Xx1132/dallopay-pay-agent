@@ -138,6 +138,7 @@ export function publicView(invoice, origin, nowMs) {
     amount: formatUnits(invoice.amountUnits),
     amountUnits: invoice.amountUnits,
     requestedAmount: formatUnits(invoice.requestedUnits),
+    requestedUnits: invoice.requestedUnits,
     payTo: invoice.payTo,
     memo: invoice.memo,
     createdAt: new Date(invoice.createdAt * 1000).toISOString(),
